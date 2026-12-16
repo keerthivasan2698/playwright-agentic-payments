@@ -31,6 +31,8 @@ export default defineConfig({
   use: {
     /* Base URL to use in actions like `await page.goto('')`. */
     baseURL: 'https://practicesoftwaretesting.com',
+    /* The Toolshop app marks elements with data-test="...": make page.getByTestId() use it */
+    testIdAttribute: 'data-test',
     actionTimeout: 30_000,
     navigationTimeout: 60_000,
 
