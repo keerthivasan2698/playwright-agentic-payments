@@ -19,7 +19,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. */
+  /* On CI run one test at a time: the public demo site is shared and slow (see also `projects` below). */
   workers: process.env.CI ? 1 : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: 'html',
@@ -76,7 +76,8 @@ export default defineConfig({
     //   name: 'Google Chrome',
     //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
     // },
-  ],
+    /* On CI only the chromium project runs: the public demo site is shared and slow. */
+  ].filter((project) => !process.env.CI || project.name === 'chromium'),
 
   /* Run your local dev server before starting the tests */
   // webServer: {
