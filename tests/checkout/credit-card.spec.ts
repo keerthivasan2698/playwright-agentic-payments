@@ -97,6 +97,8 @@ test.describe('Credit Card', () => {
   });
 
   test("Negative: Empty form shows a clear message instead of 'Unknown error'", async ({ page }) => {
+    // BUG: with all four fields empty the app shows only "Unknown error" (POST /payment/check returns 422) and names no field
+    test.fail();
     // 1. Select credit-card and leave all four fields empty. Click [data-test="finish"] (Check payment) and wait up to 30 s
     await page.getByTestId('payment-method').selectOption('credit-card');
 
@@ -117,6 +119,8 @@ test.describe('Credit Card', () => {
   });
 
   test('Negative: A single missing field (card holder name) is reported by name', async ({ page }) => {
+    // BUG: a missing card holder name gives only "Unknown error" (POST /payment/check returns 422), the field is not named
+    test.fail();
     // 1. Select credit-card. Fill card number, expiration date, CVV and leave card holder name empty. Click Check payment
     await page.getByTestId('payment-method').selectOption('credit-card');
     await page.getByTestId('credit_card_number').fill('1111-1111-1111-1111');
@@ -217,6 +221,8 @@ test.describe('Credit Card', () => {
   });
 
   test('Negative: Card holder name containing only spaces is rejected with a clear message', async ({ page }) => {
+    // BUG: a spaces-only card holder name passes the client check and the 422 is shown only as "Unknown error"
+    test.fail();
     // 1. Select credit-card. Fill card number, expiration date, CVV and type three spaces in the card holder name. Press Tab, click Check payment
     await page.getByTestId('payment-method').selectOption('credit-card');
     await page.getByTestId('credit_card_number').fill('1111-1111-1111-1111');
@@ -240,6 +246,8 @@ test.describe('Credit Card', () => {
   });
 
   test('Edge: Expiration date in the current month is accepted', async ({ page }) => {
+    // BUG: the form accepts the current month (MM/YYYY) but the server rejects it with "Unknown error"
+    test.fail();
     // 1. Select credit-card. Fill card number, the current month as MM/YYYY (computed at run time), CVV and name. Press Tab
     const now = new Date();
     const currentMonth = `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;

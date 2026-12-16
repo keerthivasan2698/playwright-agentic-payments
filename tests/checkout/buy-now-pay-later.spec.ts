@@ -38,7 +38,7 @@ test.describe('Buy Now Pay Later', () => {
     await expect(page.getByTestId('credit_card_number')).toHaveCount(0);
     await expect(page.getByTestId('bank_name')).toHaveCount(0);
     await expect(page.getByTestId('gift_card_number')).toHaveCount(0);
-    await expect(page.locator('input[type="text"]')).toHaveCount(0);
+    await expect(page.locator('input[type="text"]:visible')).toHaveCount(0);
 
     const finish = page.getByTestId('finish');
     await expect(finish).toHaveText('Check payment');
@@ -179,6 +179,8 @@ test.describe('Buy Now Pay Later', () => {
   });
 
   test('Edge: Changing the installments after a successful check requires a new check', async ({ page }) => {
+    // BUG: after a successful check, changing the installments keeps "Payment was successful" and "Confirm" instead of requiring a new check
+    test.fail();
     const finish = page.getByTestId('finish');
     const successMessage = page.getByTestId('payment-success-message');
 

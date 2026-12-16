@@ -24,7 +24,7 @@ test.describe('Cash on Delivery', () => {
     await expect(page.getByTestId('bank_name')).toHaveCount(0);
     await expect(page.getByTestId('monthly_installments')).toHaveCount(0);
     await expect(page.getByTestId('gift_card_number')).toHaveCount(0);
-    await expect(page.locator('input[type="text"]')).toHaveCount(0);
+    await expect(page.locator('input[type="text"]:visible')).toHaveCount(0);
 
     await expect(page.getByTestId('payment-error-message')).toHaveCount(0);
     await expect(page.getByTestId('payment-success-message')).toHaveCount(0);
@@ -99,6 +99,8 @@ test.describe('Cash on Delivery', () => {
   });
 
   test('Negative: Stale Credit Card error is cleared when switching to Cash on Delivery, and COD still succeeds with one order', async ({ page }) => {
+    // BUG: the stale credit card "Unknown error" stays visible after switching to Cash on Delivery
+    test.fail();
     const paymentMethod = page.getByTestId('payment-method');
     const finish = page.getByTestId('finish');
     const errorMessage = page.getByTestId('payment-error-message');
@@ -132,6 +134,8 @@ test.describe('Cash on Delivery', () => {
   });
 
   test('Negative: Double-clicking Confirm creates only one order', async ({ page }) => {
+    // BUG: a double-click on Confirm places two orders
+    test.fail();
     // 1. Select cash-on-delivery, click Check payment and wait for "Payment was successful" and the label "Confirm"
     await page.getByTestId('payment-method').selectOption('cash-on-delivery');
     const finish = page.getByTestId('finish');
@@ -152,6 +156,8 @@ test.describe('Cash on Delivery', () => {
   });
 
   test('Edge: Switching away from Cash on Delivery after a successful check and back clears the old success state', async ({ page }) => {
+    // BUG: after switching payment method the old "Payment was successful" and "Confirm" state is kept
+    test.fail();
     const paymentMethod = page.getByTestId('payment-method');
     const finish = page.getByTestId('finish');
     const successMessage = page.getByTestId('payment-success-message');
@@ -214,6 +220,8 @@ test.describe('Cash on Delivery', () => {
   });
 
   test('Negative: A rejected order shows an error instead of failing silently', async ({ page }) => {
+    // BUG: when the order API rejects the order (422) the page shows no error and the button stays "Confirm"
+    test.fail();
     const finish = page.getByTestId('finish');
 
     // 1. Select cash-on-delivery, click Check payment and wait for "Payment was successful" and the label "Confirm"

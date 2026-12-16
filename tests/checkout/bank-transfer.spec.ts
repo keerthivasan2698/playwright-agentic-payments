@@ -124,6 +124,8 @@ test.describe('Bank Transfer', () => {
   });
 
   test('Negative: Empty-field messages say that the field is required', async ({ page }) => {
+    // BUG: empty-field alerts show character-rule messages that never say the field is required
+    test.fail();
     // 1. Select bank-transfer. Click into each field in turn, pressing Tab after each and leaving all three empty
     await page.getByTestId('payment-method').selectOption('bank-transfer');
 
@@ -205,6 +207,8 @@ test.describe('Bank Transfer', () => {
   });
 
   test('Negative: Whitespace-only bank name is rejected with a clear message', async ({ page }) => {
+    // BUG: a whitespace-only bank name passes the client check, POST /payment/check returns 422 and the page shows only "Unknown error"
+    test.fail();
     // 1. Select bank-transfer. Fill bank_name = three spaces, account_name, account_number, press Tab after each. Click finish
     await page.getByTestId('payment-method').selectOption('bank-transfer');
 
@@ -269,6 +273,8 @@ test.describe('Bank Transfer', () => {
   });
 
   test('Edge: Stale credit card success does not let Bank Transfer be confirmed without a bank check', async ({ page }) => {
+    // BUG: after a credit card success, switching to Bank Transfer keeps "Payment was successful" and "Confirm", so the order can be placed without a bank check
+    test.fail();
     const paymentMethod = page.getByTestId('payment-method');
     const bankName = page.getByTestId('bank_name');
     const accountName = page.getByTestId('account_name');

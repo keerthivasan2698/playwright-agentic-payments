@@ -258,6 +258,8 @@ test.describe('Gift Card', () => {
   });
 
   test('Edge: Values are kept when switching method and a changed code does not require a new check', async ({ page }) => {
+    // BUG: after a successful check, changing the validation code keeps "Payment was successful" and the "Confirm" button instead of requiring a new check
+    test.fail();
     const finish = page.getByTestId('finish');
     const method = page.getByTestId('payment-method');
     const cardNumber = page.getByTestId('gift_card_number');
