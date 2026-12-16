@@ -14,15 +14,43 @@ export interface TestUser {
   password: string;
 }
 
-/** Dummy billing data, used only for fields the checkout leaves empty. */
-const BILLING_DEFAULTS: Record<string, string> = {
-  postal_code: '600054',
-  house_number: '12',
-  street: 'Test Street',
-  city: 'Testville',
-  state: 'Test State',
-};
-const BILLING_DEFAULT_COUNTRY = 'India';
+/** Billing location of every test user. The country is the ISO code the checkout's country dropdown uses. */
+const BILLING_LOCATION = { country: 'IN', countryLabel: 'India', postal_code: '600054', house_number: '12' };
+
+interface BillingAddress {
+  street: string;
+  city: string;
+  state: string;
+}
+
+let billingAddress: Promise<BillingAddress> | undefined;
+
+/**
+ * Street, city and state that the site's own postcode lookup returns for BILLING_LOCATION.
+ *
+ * The billing step auto-fills these from the same lookup, and the order API (POST /invoices) rejects
+ * any billing address that does not match it ("The city does not belong to the selected country."),
+ * so the test user is registered with exactly this address. Fetched once per worker: it never changes.
+ */
+async function getBillingAddress(request: APIRequestContext): Promise<BillingAddress> {
+  billingAddress ??= (async () => {
+    const response = await request.get(`${API_URL}/postcode-lookup`, {
+      params: {
+        country: BILLING_LOCATION.country,
+        postcode: BILLING_LOCATION.postal_code,
+        house_number: BILLING_LOCATION.house_number,
+      },
+      timeout: 60_000,
+    });
+    expect(response.status(), await response.text()).toBe(200);
+    const { street, city, state } = await response.json();
+    return { street, city, state };
+  })().catch((error) => {
+    billingAddress = undefined; // let the next test retry instead of reusing a failure
+    throw error;
+  });
+  return billingAddress;
+}
 
 /** Creates a throwaway customer through the public API (the demo site wipes its data regularly). */
 export async function registerUserViaApi(request: APIRequestContext): Promise<TestUser> {
@@ -31,6 +59,7 @@ export async function registerUserViaApi(request: APIRequestContext): Promise<Te
   const email = `qa.agent.${id}@example.com`;
   // Generated at run time and never stored: upper + lower + number + symbol, 8+ chars
   const password = `Qa@${id}x`;
+  const address = await getBillingAddress(request);
 
   const response = await request.post(`${API_URL}/users/register`, {
     data: {
@@ -41,12 +70,10 @@ export async function registerUserViaApi(request: APIRequestContext): Promise<Te
       dob: '1990-01-01',
       phone: '0987654321',
       address: {
-        street: 'Test Street',
-        house_number: '12',
-        city: 'Testville',
-        state: 'Test State',
-        country: 'India',
-        postal_code: '600054',
+        ...address,
+        house_number: BILLING_LOCATION.house_number,
+        country: BILLING_LOCATION.country,
+        postal_code: BILLING_LOCATION.postal_code,
       },
     },
     timeout: 60_000,
@@ -62,7 +89,8 @@ export async function loginViaUi(page: Page, user: TestUser): Promise<void> {
   await page.locator('[data-test="email"]').fill(user.email);
   await page.locator('[data-test="password"]').fill(user.password);
   await page.locator('[data-test="login-submit"]').click();
-  await expect(page.locator('[data-test="nav-menu"]')).toBeVisible();
+  // The shared demo API can be slow to answer the login request
+  await expect(page.locator('[data-test="nav-menu"]')).toBeVisible({ timeout: 60_000 });
 }
 
 /**
@@ -76,6 +104,8 @@ export async function addInStockProductToCart(page: Page): Promise<string> {
     .locator('a[data-test^="product-"]')
     .filter({ hasNot: page.locator('[data-test="out-of-stock"]') })
     .first();
+  // The product grid is loaded from the API after the page itself, which can take a while
+  await expect(inStockProduct).toBeVisible({ timeout: 60_000 });
   const productName = (await inStockProduct.locator('[data-test="product-name"]').innerText()).trim();
   await inStockProduct.click();
 
@@ -89,15 +119,30 @@ export async function addInStockProductToCart(page: Page): Promise<string> {
   return productName;
 }
 
-/** Fills only the billing fields the checkout left empty, so prefilled profile data is kept. */
+/**
+ * Fills only the billing fields the checkout left empty, so prefilled profile data is kept.
+ * The fill-in values are the same address the user was registered with, so the order API accepts them.
+ */
 async function fillEmptyBillingFields(page: Page): Promise<void> {
+  if (!billingAddress) {
+    throw new Error('Register the user with registerUserViaApi() before walking the checkout.');
+  }
+  const address = await billingAddress;
+
   const country = page.locator('[data-test="country"]');
   await expect(country).toBeVisible();
   if (!(await country.inputValue())) {
-    await country.selectOption({ label: BILLING_DEFAULT_COUNTRY });
+    await country.selectOption(BILLING_LOCATION.country);
   }
 
-  for (const [field, value] of Object.entries(BILLING_DEFAULTS)) {
+  const fields: Record<string, string> = {
+    postal_code: BILLING_LOCATION.postal_code,
+    house_number: BILLING_LOCATION.house_number,
+    street: address.street,
+    city: address.city,
+    state: address.state,
+  };
+  for (const [field, value] of Object.entries(fields)) {
     const input = page.locator(`[data-test="${field}"]`);
     if (!(await input.inputValue()).trim()) {
       await input.fill(value);
@@ -105,8 +150,11 @@ async function fillEmptyBillingFields(page: Page): Promise<void> {
   }
 }
 
-/** Walks the checkout wizard Cart -> Sign in -> Billing address and stops on the Payment step. */
-export async function proceedToPaymentStep(page: Page, productName?: string): Promise<void> {
+/**
+ * Walks the checkout wizard Cart -> Sign in -> Billing address and stops on the Payment step.
+ * Returns the cart total shown on the Cart step, e.g. "$14.15".
+ */
+export async function proceedToPaymentStep(page: Page, productName?: string): Promise<string> {
   // Step 1: Cart
   await page.locator('[data-test="nav-cart"]').click();
   await expect(page).toHaveURL(/\/checkout/);
@@ -115,6 +163,9 @@ export async function proceedToPaymentStep(page: Page, productName?: string): Pr
   if (productName) {
     await expect(productTitle).toHaveText(productName);
   }
+  const cartTotalCell = page.locator('[data-test="cart-total"]');
+  await expect(cartTotalCell).toHaveText(/^\$\d+\.\d{2}$/);
+  const cartTotal = (await cartTotalCell.innerText()).trim();
   await page.locator('[data-test="proceed-1"]').click();
 
   // Step 2: Sign in (the session is already logged in)
@@ -129,19 +180,26 @@ export async function proceedToPaymentStep(page: Page, productName?: string): Pr
 
   // Step 4: Payment
   await expect(page.locator('[data-test="payment-method"]')).toBeVisible();
+
+  return cartTotal;
+}
+
+export interface PaymentStepContext {
+  user: TestUser;
+  /** Name of the product in the cart. */
+  productName: string;
+  /** Cart total from the Cart step, e.g. "$14.15". */
+  cartTotal: string;
 }
 
 /**
  * The whole seed in one call: fresh account -> UI login -> in-stock product in cart -> Payment step.
  * Generated tests call this in test.beforeEach so each one starts exactly where the seed stops.
  */
-export async function openPaymentStep(
-  page: Page,
-  request: APIRequestContext,
-): Promise<{ user: TestUser; productName: string }> {
+export async function openPaymentStep(page: Page, request: APIRequestContext): Promise<PaymentStepContext> {
   const user = await registerUserViaApi(request);
   await loginViaUi(page, user);
   const productName = await addInStockProductToCart(page);
-  await proceedToPaymentStep(page, productName);
-  return { user, productName };
+  const cartTotal = await proceedToPaymentStep(page, productName);
+  return { user, productName, cartTotal };
 }
