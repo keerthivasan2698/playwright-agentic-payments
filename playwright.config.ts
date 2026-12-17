@@ -42,8 +42,10 @@ export default defineConfig({
     actionTimeout: 30_000,
     navigationTimeout: 60_000,
 
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    trace: 'on-first-retry',
+    /* Evidence: a screenshot for every test; video and full trace kept only when a test fails */
+    screenshot: 'on',
+    video: 'retain-on-failure',
+    trace: 'retain-on-failure',
   },
 
   /* Configure projects for major browsers */
