@@ -22,7 +22,7 @@ flowchart LR
     seed["Seed<br/>tests/seed.spec.ts"] --> planner["Planner agent<br/>specs/payment-checkout-plan.md"]
     planner --> generator["Generator agent<br/>tests/checkout/*.spec.ts"]
     generator --> healer["Healer agent<br/>locator and timing fixes,<br/>app bugs marked test.fail()"]
-    healer --> ci["GitHub Actions<br/>Chromium only, 1 worker"]
+    healer --> ci["GitHub Actions<br/>local Toolshop in Docker,<br/>Chromium, 3 shards x 2 workers"]
 ```
 
 1. **Seed:** [tests/seed.spec.ts](tests/seed.spec.ts), with the shared steps in
@@ -46,8 +46,9 @@ flowchart LR
 4. **Healer** (`playwright-test-healer`): ran each file and fixed locators and timing only. A test that fails
    because the app is wrong keeps every assertion and is marked `test.fail()` with a `// BUG:` comment.
 5. **CI:** [.github/workflows/playwright.yml](.github/workflows/playwright.yml) runs on every push and pull
-   request to `main`: Chromium only, 1 worker (the public site is shared and slow) and 2 retries. The HTML
-   report is uploaded as an artifact.
+   request to `main`, against a private copy of Toolshop started inside the runner (see
+   [Why CI uses a local Toolshop](#why-ci-uses-a-local-toolshop)): Chromium only, 3 parallel shards with
+   2 workers each, and 2 retries. Each shard uploads its HTML report as an artifact.
 
 The agents are defined in [.claude/agents/](.claude/agents/) and drive the browser through the Playwright Test MCP
 server in [.mcp.json](.mcp.json) (`npx playwright run-test-mcp-server`). That server has a single browser
@@ -80,24 +81,54 @@ Good to know:
 - The tests use the live public demo site, which is shared, slow at times and resets its data now and then.
   Timeouts are generous: 3 minutes per test and 30 seconds per assertion.
 - With many parallel workers the site sometimes fails during setup (registration HTTP 500, "Login failed").
-  Use `--workers=2` locally. CI uses 1 worker and retries a failed test twice.
+  Use `--workers=2` locally. On CI a failed test is retried twice.
+- `BASE_URL` (the shop) and `API_URL` (its REST API) choose which Toolshop the tests use. They default to
+  the public site, `https://practicesoftwaretesting.com` and `https://api.practicesoftwaretesting.com`.
+  Set both together, e.g. for a Toolshop you started with Docker:
+  `BASE_URL=http://localhost:4200 API_URL=http://localhost:8091 npx playwright test --project=chromium`.
+  With `CI` set, the run uses 1 worker against the public site and 2 against any other copy.
 - Some tests place real orders, always on their own throwaway account.
 - A test marked `test.fail()` shows a known app bug and counts as passed while the bug exists. If it reports
   "Expected to fail, but passed", the bug has been fixed: remove its `test.fail()` line.
 - Firefox and WebKit projects are still configured for local runs, but the suite was healed on Chromium only.
 
+## Why CI uses a local Toolshop
+
+The public site is behind Cloudflare bot protection. Requests from GitHub-hosted runners get a
+"Performing security verification" page instead of the shop, so the login never completes and every test
+fails in setup, while the same tests pass from a normal machine.
+
+So each CI shard starts its own Toolshop inside the runner and tests that instead:
+
+1. Clones [testsmith-io/practice-software-testing](https://github.com/testsmith-io/practice-software-testing)
+   at a pinned commit (`TOOLSHOP_COMMIT` in the workflow; bump it on purpose to test a newer Toolshop).
+2. Starts it as its README says, with `SPRINT=sprint5` (the version the public site runs):
+   `docker compose -f docker-compose.yml up -d`, then waits for the PHP dependencies (the compose file's
+   `composer` service) and for the database.
+3. Creates and seeds the database: `php artisan migrate:fresh --seed --force` in the `laravel-api` container.
+4. Waits until the API (`http://localhost:8091/status`) and the UI (`http://localhost:4200`) both answer.
+5. Runs its shard with `BASE_URL=http://localhost:4200` and `API_URL=http://localhost:8091`.
+
+The private copy is not shared with anyone, so each shard runs 2 workers. If a step fails, the container
+logs are printed in the job. Setup takes several minutes, mostly building the containers and compiling the
+Angular UI.
+
+The local copy is built from the Toolshop source at the pinned commit, while the public site runs a released build, so the two can
+differ slightly. A `test.fail()` test that reports "Expected to fail, but passed" on CI only means the bug
+is fixed in the newer source. Check it against the public site before removing the mark.
+
 ## Folder structure
 
 ```text
 .claude/agents/                  planner, generator and healer agent definitions
-.github/workflows/playwright.yml CI workflow
+.github/workflows/playwright.yml CI workflow: starts a local Toolshop, then runs 3 shards
 .mcp.json                        Playwright Test MCP server the agents use
 specs/payment-checkout-plan.md   test plan written by the planner (Positive / Negative / Edge per method)
 tests/seed.spec.ts               seed: logs in and stops on the Payment step
 tests/support/checkout-flow.ts   shared steps: API registration, UI login, cart, checkout wizard
 tests/checkout/                  generated tests, one file per payment method
 BUGS.md                          app bugs found, with the tests that show them
-playwright.config.ts             timeouts, data-test ids, CI settings
+playwright.config.ts             BASE_URL, timeouts, data-test ids, CI settings
 ```
 
 ## Test coverage

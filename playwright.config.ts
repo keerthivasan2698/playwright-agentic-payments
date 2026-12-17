@@ -8,6 +8,11 @@ import { defineConfig, devices } from '@playwright/test';
  import path from 'path';
  dotenv.config({ path: path.resolve(__dirname, '.env') });
 
+/** The public demo site. BASE_URL points the tests at another copy, e.g. the local Toolshop that CI starts. */
+const PUBLIC_SITE = 'https://practicesoftwaretesting.com';
+const baseURL = (process.env.BASE_URL || PUBLIC_SITE).replace(/\/+$/, '');
+const usesPublicSite = baseURL === PUBLIC_SITE;
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -19,8 +24,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
-  /* On CI run one test at a time: the public demo site is shared and slow (see also `projects` below). */
-  workers: process.env.CI ? 1 : undefined,
+  /* On CI: 1 worker against the public demo site (shared and slow), 2 against a private local copy
+     (CI starts one, see .github/workflows/playwright.yml). See also `projects` below. */
+  workers: process.env.CI ? (usesPublicSite ? 1 : 2) : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: 'html',
   /* The public demo site is shared and can be slow. Every checkout test first registers a user,
@@ -30,7 +36,7 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('')`. */
-    baseURL: 'https://practicesoftwaretesting.com',
+    baseURL,
     /* The Toolshop app marks elements with data-test="...": make page.getByTestId() use it */
     testIdAttribute: 'data-test',
     actionTimeout: 30_000,
@@ -76,7 +82,7 @@ export default defineConfig({
     //   name: 'Google Chrome',
     //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
     // },
-    /* On CI only the chromium project runs: the public demo site is shared and slow. */
+    /* On CI only the chromium project runs: the suite was healed on Chromium only. */
   ].filter((project) => !process.env.CI || project.name === 'chromium'),
 
   /* Run your local dev server before starting the tests */

@@ -7,7 +7,11 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
  * generated test in tests/checkout/, so the agents and the real test runs follow the exact same path.
  */
 
-export const API_URL = 'https://api.practicesoftwaretesting.com';
+/**
+ * The Toolshop REST API. Defaults to the public demo site's API; set API_URL to use another copy,
+ * e.g. the local Toolshop that CI starts (http://localhost:8091). Keep it in step with BASE_URL.
+ */
+export const API_URL = (process.env.API_URL || 'https://api.practicesoftwaretesting.com').replace(/\/+$/, '');
 
 export interface TestUser {
   email: string;
